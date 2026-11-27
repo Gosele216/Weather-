@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+  <link rel="stylesheet" href="css/style.css">
+<head>
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="assets/images/weather.jpg">
+
+    <!-- Meta data -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Check current weather for any city.">
+
+    <!-- Title -->
+    <title>Weather Broadcast</title>
+    <!-- External Stylesheet -->
+    <link rel="stylesheet" href="assets/css/style.css">
+
+    <!-- font awesome -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Main Content -->
+    <main class="gb">
+        <h1 class="media">Weather Broadcast</h1>
+        <form id="weather-form" class="pa">
+            <label for="city">CITY:</label>
+            <input id="city" name="city" required placeholder="Enter City...">
+            <button type="submit" class="sbj">Check weather</button>
+        </form>
+
+        <p id="weather-status" role="status" aria-live="polite"></p>
+
+        <section id="weather-result" aria-live="polite"></section>
+    </main>
+
+    <!-- JavaScript -->
+    <script>
+        const weatherForm = document.querySelector("#weather-form");
+        const cityInput = document.querySelector("#city");
+        const statusBox = document.querySelector("#weather-status");
+        const resultBox = document.querySelector("#weather-result");
+        const submitBtn = weatherForm.querySelector("button");
+
+        weatherForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const city = cityInput.value.trim();
+            if (!city) return;
+
+            submitBtn.disabled = true;
+            statusBox.textContent = "Searching for the city…";
+            resultBox.replaceChildren();
+            resultBox.setAttribute("aria-busy", "true");
+
+            try {
+                const geoUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
+                geoUrl.search = new URLSearchParams({
+                    name: city, count: "1", language: "en", format: "json"
+                });
+
+                const geoResponse = await fetch(geoUrl);
+                if (!geoResponse.ok) throw new Error("Could not search for city.");
+                const geoData = await geoResponse.json();
+                if (!geoData.results?.length) throw new Error("City not found.");
+
+                const place = geoData.results[0];
+                const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
+                forecastUrl.search = new URLSearchParams({
+                    latitude: place.latitude,
+                    longitude: place.longitude,
+                    current: "temperature_2m,relative_humidity_2m,wind_speed_10m"
+                });
+
+                const forecastResponse = await fetch(forecastUrl);
+                if (!forecastResponse.ok) throw new Error("Could not load weather.");
+                const forecast = await forecastResponse.json();
+
+                if (!forecast.current) throw new Error("Weather data unavailable.");
+
+                const heading = document.createElement("h2");
+                const country = place.country ? `, ${place.country}` : "";
+                heading.textContent = `${place.name}${country}`;
+
+                const details = document.createElement("p");
+                details.textContent =
+                    `Temperature: ${forecast.current.temperature_2m} °C | ` +
+                    `Humidity: ${forecast.current.relative_humidity_2m}% | ` +
+                    `Wind: ${forecast.current.wind_speed_10m} km/h`;
+
+                resultBox.append(heading, details);
+                statusBox.textContent = "Weather loaded.";
+            } catch (error) {
+                statusBox.textContent = error.message || "Something went wrong.";
+            } finally {
+                resultBox.setAttribute("aria-busy", "false");
+                submitBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
